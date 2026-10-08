@@ -3130,7 +3130,7 @@ First row: ${firstRowStr}`;
 
 
 
-            const maxSteps = 20;
+            const maxSteps = 50;
 
 
 
@@ -3212,7 +3212,7 @@ First row: ${firstRowStr}`;
 
                         () => {
 
-                            if (stepCount >= maxSteps) throw new Error("超过最大工具调用限制 (20次)");
+                            if (stepCount >= maxSteps) throw new Error(`超过最大工具调用限制 (${maxSteps}次)`);
 
                             stepCount++;
 
@@ -3437,7 +3437,7 @@ First row: ${firstRowStr}`;
 
 
 
-                error = "超过最大工具调用限制 (20次)";
+                error = `超过最大工具调用限制 (${maxSteps}次)`;
 
                 return { generatedSql, queryResult, error, attempts, inputTokens, outputTokens };
 
