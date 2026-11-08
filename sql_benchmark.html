@@ -12,6 +12,7 @@
 <!-- 2026-08-04T18:55:00+08:00: Add focus/blur listeners to api-model input to temporarily clear value on focus to show all datalist options, and restore on cancel. -->
 <!-- 2026-08-04T20:05:00+08:00: Expand Max Tokens limit to 64k (65536) and save Max Tokens, Temperature, and Timeout to localStorage. -->
 <!-- 2026-11-02T09:39:42+08:00: Add an optional reasoning_effort selector (low/medium/high/max), persist it locally, and include it in every model request when selected. -->
+<!-- 2026-11-04T14:02:16+08:00: Add OFF mode, mapped to reasoning_effort=none so supported APIs explicitly disable thinking. -->
 
 <!DOCTYPE html>
 
@@ -23,7 +24,7 @@
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>LLM SQL Local Benchmark V1.2.5（202611020939）</title>
+    <title>LLM SQL Local Benchmark V1.2.6（202611041402）</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
 
@@ -1607,7 +1608,7 @@
 
         <div class="header-title">
 
-            <h1>LLM SQL Local Benchmark <span class="version-tag">V1.2.5（202611020939）</span></h1>
+            <h1>LLM SQL Local Benchmark <span class="version-tag">V1.2.6（202611041402）</span></h1>
 
             <p>1:1 本地独立测试模块 · AdventureWorks 数据集</p>
 
@@ -1763,9 +1764,11 @@
 
                 <label>Reasoning Effort (思考等级)</label>
 
-                <select id="api-reasoning-effort" title="不传时保持官方测试口径；选择后，每一次模型请求都会携带 reasoning_effort。">
+                <select id="api-reasoning-effort" title="不传时保持官方测试口径；OFF发送none显式关闭思考；其余选项设置思考等级。">
 
                     <option value="">不传（官方口径）</option>
+
+                    <option value="none">OFF（显式关闭思考）</option>
 
                     <option value="low">LOW</option>
 
@@ -2366,6 +2369,14 @@
         let benchmarkCacheSaltEnabled = false;
 
         let benchmarkReasoningEffort = '';
+
+        function formatReasoningEffort(effort) {
+
+            if (!effort) return 'Not sent (official request shape)';
+
+            return effort === 'none' ? 'OFF' : effort.toUpperCase();
+
+        }
 
         function cloneQuestionResult(result) {
             if (!result) return null;
@@ -3734,7 +3745,7 @@ First row: ${firstRowStr}`;
 
             summaryContent += `- **Prefix Cache Mode (前缀缓存模式)**: ${benchmarkCacheSaltEnabled ? 'vLLM cache_salt per question' : 'Standard OpenAI request'}\n`;
 
-            summaryContent += `- **Reasoning Effort (思考等级)**: ${benchmarkReasoningEffort ? benchmarkReasoningEffort.toUpperCase() : 'Not sent (official request shape)'}\n`;
+            summaryContent += `- **Reasoning Effort (思考等级)**: ${formatReasoningEffort(benchmarkReasoningEffort)}\n`;
 
             summaryContent += `- **Start Time (开始时间)**: ${benchmarkStartTime || '-'}\n`;
 
@@ -5282,7 +5293,9 @@ function renderRoundMatrix() {
 
                     if (reasoningEffort) {
 
-                        logFn(`已请求思考等级 reasoning_effort=${reasoningEffort}.`, "info");
+                        logFn(reasoningEffort === 'none'
+                            ? '已显式关闭思考 reasoning_effort=none (OFF).'
+                            : `已请求思考等级 reasoning_effort=${reasoningEffort}.`, "info");
 
                     }
 
@@ -7061,7 +7074,7 @@ function renderRoundMatrix() {
 
                 }
 
-                if (['', 'low', 'medium', 'high', 'max'].includes(configs.reasoningEffort)) {
+                if (['', 'none', 'low', 'medium', 'high', 'max'].includes(configs.reasoningEffort)) {
 
                     document.getElementById('api-reasoning-effort').value = configs.reasoningEffort;
 
