@@ -8,9 +8,14 @@ import sys
 import os
 import json
 import csv
+import urllib.request
+import urllib.error
 from datetime import datetime
+from urllib.parse import urlparse, parse_qs
 
 PORT = 8000
+# Only loopback targets may be proxied: the server listens on 0.0.0.0 and must not become an open proxy.
+LOOPBACK_HOSTS = {'127.0.0.1', 'localhost', '::1'}
 
 class CORSHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -28,7 +33,59 @@ class CORSHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.send_response(200)
         self.end_headers()
 
+    def _proxy_target(self):
+        target = (parse_qs(urlparse(self.path).query).get('url') or [''])[0]
+        parsed = urlparse(target)
+        if parsed.scheme not in ('http', 'https') or (parsed.hostname or '') not in LOOPBACK_HOSTS:
+            return None
+        return target
+
+    def _proxy_request(self, method):
+        # Browser pages on another origin cannot call local LLM gateways that omit CORS
+        # headers (preflight OPTIONS gets 404 -> "Failed to fetch"). Relay same-origin here.
+        target = self._proxy_target()
+        if not target:
+            self.send_response(400)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": "api_proxy requires a loopback http(s) url"}).encode('utf-8'))
+            return
+        length = int(self.headers.get('Content-Length') or 0)
+        body = self.rfile.read(length) if length else None
+        headers = {}
+        for name in ('Content-Type', 'Authorization', 'Accept'):
+            if self.headers.get(name):
+                headers[name] = self.headers.get(name)
+        req = urllib.request.Request(target, data=body, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=600) as resp:
+                status = resp.getcode()
+                ctype = resp.headers.get('Content-Type', 'application/json')
+                data = resp.read()
+        except urllib.error.HTTPError as e:
+            status = e.code
+            ctype = e.headers.get('Content-Type', 'application/json') if e.headers else 'application/json'
+            data = e.read()
+        except Exception as e:
+            self.send_response(502)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": f"proxy upstream failed: {e}"}).encode('utf-8'))
+            return
+        self.send_response(status)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path.partition('?')[0] == '/api_proxy':
+            return self._proxy_request('GET')
+        return super().do_GET()
+
     def do_POST(self):
+        if self.path.partition('?')[0] == '/api_proxy':
+            return self._proxy_request('POST')
         content_length = int(self.headers['Content-Length'])
         post_data = self.rfile.read(content_length)
         

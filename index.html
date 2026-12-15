@@ -2975,6 +2975,22 @@ First row: ${firstRowStr}`;
 
         // exact same request body, matching the original benchmark behavior.
 
+        // Route loopback LLM endpoints through the local server when the page is on another origin:
+        // gateways like Magpie omit CORS headers and reject preflight OPTIONS, so the browser
+        // reports "Failed to fetch". On static hosting (GitHub Pages) there is no /api_proxy and the
+        // request stays direct; use sql_benchmark.html via run_server.py for local models.
+        function toProxiedUrl(url) {
+            try {
+                if (location.protocol !== 'http:' && location.protocol !== 'https:') return url;
+                const u = new URL(url, location.href);
+                if (u.origin === location.origin) return url;
+                if (['127.0.0.1', 'localhost', '::1', '[::1]'].includes(u.hostname)) {
+                    return location.origin + '/api_proxy?url=' + encodeURIComponent(u.toString());
+                }
+            } catch (e) {}
+            return url;
+        }
+
         async function callLLM(endpoint, apiKey, model, systemPrompt, messages, maxTokens, temperature, reasoningEffort, cacheSalt, signal, onCallAttempt, onTokenUsage) {
 
             const formattedMessages = [{ role: "system", content: systemPrompt }];
@@ -3083,7 +3099,7 @@ First row: ${firstRowStr}`;
 
 
 
-                const response = await fetch(endpoint, {
+                const response = await fetch(toProxiedUrl(endpoint), {
 
                     method: "POST",
 
@@ -5066,7 +5082,7 @@ function renderRoundMatrix() {
 
 
 
-                const response = await fetch(modelsUrl, {
+                const response = await fetch(toProxiedUrl(modelsUrl), {
 
                     method: 'GET',
 
