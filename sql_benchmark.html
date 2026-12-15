@@ -2987,6 +2987,33 @@ First row: ${firstRowStr}`;
             return url;
         }
 
+        // Normalize OpenAI-compatible base URLs (e.g. .../v1, .../v1/, or bare host) to
+        // /chat/completions, while preserving full endpoints and custom paths.
+        function normalizeChatCompletionsUrl(endpoint) {
+            const trimmed = (endpoint || '').trim();
+            if (!trimmed) return trimmed;
+            try {
+                const parsed = new URL(trimmed);
+                const path = parsed.pathname.replace(/\/+$/, '');
+                if (/\/chat\/completions$/i.test(path)) {
+                    if (parsed.pathname !== path) {
+                        parsed.pathname = path;
+                        return parsed.toString();
+                    }
+                    return trimmed;
+                }
+                if (path === '') {
+                    parsed.pathname = '/v1/chat/completions';
+                    return parsed.toString();
+                }
+                if (/\/v\d+(?:[a-z0-9._-]*)?(?:\/openai)?$/i.test(path)) {
+                    parsed.pathname = path + '/chat/completions';
+                    return parsed.toString();
+                }
+            } catch (e) {}
+            return trimmed;
+        }
+
         async function callLLM(endpoint, apiKey, model, systemPrompt, messages, maxTokens, temperature, reasoningEffort, cacheSalt, signal, onCallAttempt, onTokenUsage) {
 
             const formattedMessages = [{ role: "system", content: systemPrompt }];
@@ -3085,6 +3112,8 @@ First row: ${firstRowStr}`;
 
             let lastMessage = null;
 
+            const requestUrl = normalizeChatCompletionsUrl(endpoint);
+
 
 
             for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -3095,7 +3124,7 @@ First row: ${firstRowStr}`;
 
 
 
-                const response = await fetch(toProxiedUrl(endpoint), {
+                const response = await fetch(toProxiedUrl(requestUrl), {
 
                     method: "POST",
 
@@ -4741,6 +4770,10 @@ function renderRoundMatrix() {
                     if (parsed.pathname.includes('/chat/completions')) {
 
                         parsed.pathname = parsed.pathname.replace('/chat/completions', '/models');
+
+                    } else if (parsed.pathname === '' || parsed.pathname === '/') {
+
+                        parsed.pathname = '/v1/models';
 
                     } else if (parsed.pathname.endsWith('/v1')) {
 
